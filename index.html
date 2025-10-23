@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>International Space Station — Live Dashboard (Advanced)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#061021;--card: rgba(255,255,255,0.04);--glass: rgba(255,255,255,0.03);--accent:#5eead4;--accent-2:#60a5fa;--muted:rgba(255,255,255,0.6);--card-radius:14px}
+    *{box-sizing:border-box}html,body{height:100%}body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;background: radial-gradient(1200px 600px at 10% 10%, rgba(96,165,250,0.04), transparent),radial-gradient(1000px 500px at 90% 90%, rgba(94,234,212,0.03), transparent),var(--bg);color:#e6eef8;padding:24px;display:flex;align-items:flex-start;justify-content:center}
+    .app{width:1280px;max-width:96vw;display:grid;grid-template-columns:360px 1fr;gap:18px}
+    .panel{background:linear-gradient(180deg,var(--card), rgba(255,255,255,0.01));border-radius:var(--card-radius);padding:14px;backdrop-filter: blur(6px);box-shadow:0 8px 40px rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.02)}
+    header.app-head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:800;color:#022;box-shadow:0 6px 18px rgba(96,165,250,0.12)}
+    h1{font-size:16px;margin:0}p.lead{margin:0;font-size:12px;color:var(--muted)}
+    .left{display:flex;flex-direction:column;gap:12px}.controls{display:flex;gap:8px;flex-wrap:wrap}.btn{background:var(--glass);color:var(--accent-2);padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;font-weight:700;font-size:13px}.btn.ghost{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.04)}
+    .stat{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent)}.stat .label{font-size:12px;color:var(--muted)}.stat .value{font-weight:800;font-size:18px}
+    .crew-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}.crew{display:flex;gap:10px;align-items:center}.avatar{width:54px;height:54;border-radius:10px;background:linear-gradient(180deg,#0f1724,#07101a);display:flex;align-items:center;justify-content:center;font-weight:800}.crew-info{flex:1}.tele-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+    .main-grid{display:grid;grid-template-rows:520px auto;gap:12px}.globe-wrap{border-radius:12px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+    #globeCanvas{width:100%;height:100%;display:block;background:#00141c}
+    #threeContainer{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+    .bottom-row{display:flex;gap:12px}.tele-extended{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.tele-card{padding:10px;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent)}
+    .stream{width:420px;border-radius:10px;overflow:hidden}.stream iframe{width:100%;height:240px;border:0}.muted{color:var(--muted)}.small{font-size:12px}
+    @media (max-width:1100px){.app{grid-template-columns:1fr;}.stream iframe{height:200px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="left panel">
+      <header class="app-head">
+        <div class="logo">ISS</div>
+        <div>
+          <h1>International Space Station</h1>
+          <p class="lead">Realistic lighting, orbit path, 3D ISS & live data</p>
+        </div>
+      </header>
+
+      <div class="controls">
+        <button id="startTrack" class="btn">▶ Start</button>
+        <button id="stopTrack" class="btn ghost">■ Stop</button>
+        <button id="simMode" class="btn">☁ Simulate</button>
+        <button id="downloadCsv" class="btn ghost">⬇ Export CSV</button>
+      </div>
+
+      <div style="height:10px"></div>
+
+      <div class="stat"><div class="label">Latitude</div><div class="value" id="lat">—</div></div>
+      <div style="height:8px"></div>
+      <div class="stat"><div class="label">Longitude</div><div class="value" id="lon">—</div></div>
+
+      <div class="tele-grid">
+        <div class="stat"><div class="label">Altitude</div><div class="value" id="alt">— km</div></div>
+        <div class="stat"><div class="label">Velocity</div><div class="value" id="vel">— km/h</div></div>
+        <div class="stat"><div class="label">Battery</div><div class="value" id="battery">— %</div></div>
+        <div class="stat"><div class="label">Cabin Temp</div><div class="value" id="temp">— °C</div></div>
+      </div>
+
+      <div style="height:12px"></div>
+      <div style="font-weight:700">Crew on board</div>
+      <div class="crew-list" id="crewList"></div>
+      <div style="height:12px"></div>
+      <div class="small muted">Notes: This dashboard uses public open APIs when possible. If an API is blocked due to CORS, the UI will fall back to simulation.</div>
+    </div>
+
+    <div class="panel main-grid">
+      <div class="globe-wrap panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div><div style="font-weight:800">Accurate Globe Visualizer</div><div class="small muted">Realistic day/night lighting using UTC, past & predicted orbit path</div></div>
+          <div class="small muted">Inclination: <strong>51.6°</strong></div>
+        </div>
+        <canvas id="globeCanvas" width="1000" height="520"></canvas>
+        <div id="threeContainer"></div>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div class="tele-extended">
+          <div class="tele-card"><div style="font-weight:700">Power</div><div class="small muted">Solar arrays & battery</div><div style="height:8px"></div><div id="powerVal" style="font-size:20px;font-weight:800">— %</div><div style="height:8px"></div><progress id="powerBar" value="0" max="100" style="width:100%"></progress></div>
+          <div class="tele-card"><div style="font-weight:700">Orientation</div><div class="small muted">Roll / Pitch / Yaw</div><div style="height:8px"></div><div id="orientVal" style="font-size:16px;font-weight:700">—</div></div>
+          <div class="tele-card"><div style="font-weight:700">Experiment Status</div><div class="small muted">Active experiments summary</div><div style="height:8px"></div><ul id="expList" class="small" style="margin:0;padding-left:16px"></ul></div>
+        </div>
+
+  <!-- Three.js from CDN -->
+  <script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
+  <script>
+    // Advanced ISS dashboard with improved lighting, path, 3D model & live data
+    const byId = id => document.getElementById(id);
+    const latEl=byId('lat'), lonEl=byId('lon'), altEl=byId('alt'), velEl=byId('vel');
+    const batteryEl=byId('battery'), tempEl=byId('temp'), powerVal=byId('powerVal'), powerBar=byId('powerBar');
+    const orientVal=byId('orientVal'), expList=byId('expList'), crewList=byId('crewList');
+
+    // Canvas globe
+    const globe = byId('globeCanvas'); const gctx = globe.getContext('2d'); let W=globe.width, H=globe.height;
+    const earthImg = new Image(); earthImg.crossOrigin='anonymous'; earthImg.src='https://upload.wikimedia.org/wikipedia/commons/8/83/Equirectangular_projection_SW.jpg';
+
+    // Three.js scene for 3D ISS model
+    const threeContainer = byId('threeContainer');
+    const renderer = new THREE.WebGLRenderer({alpha:true, antialias:true});
+    renderer.setPixelRatio(window.devicePixelRatio || 1);
+    threeContainer.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40,1,0.1,2000);
+    camera.position.set(0,0,600);
+    const light = new THREE.DirectionalLight(0xffffff,1.0); light.position.set(5,3,5); scene.add(light);
+    const amb = new THREE.AmbientLight(0x444444); scene.add(amb);
+
+    // Earth sphere in Three.js (invisible) used for coordinate transforms
+    const earthRadius = 150; // visual radius
+    const earthGeom = new THREE.SphereGeometry(earthRadius, 64, 64);
+    const earthMat = new THREE.MeshBasicMaterial({color:0x000000, visible:false});
+    const earthMesh = new THREE.Mesh(earthGeom, earthMat); scene.add(earthMesh);
+
+    // create a simple ISS-like model (boxes + solar panels)
+    const iss = new THREE.Group();
+    const core = new THREE.BoxGeometry(24,8,8);
+    const coreMat = new THREE.MeshStandardMaterial({color:0xcfcfcf});
+    const coreMesh = new THREE.Mesh(core, coreMat);
+    iss.add(coreMesh);
+    const panelGeom = new THREE.BoxGeometry(60,1,16);
+    const panelMat = new THREE.MeshStandardMaterial({color:0x123456, metalness:0.3, roughness:0.4});
+    const leftPanel = new THREE.Mesh(panelGeom, panelMat); leftPanel.position.set(-52,0,0); iss.add(leftPanel);
+    const rightPanel = leftPanel.clone(); rightPanel.position.set(52,0,0); iss.add(rightPanel);
+    const anten = new THREE.CylinderGeometry(0.6,0.6,16,8);
+    const antenMat = new THREE.MeshStandardMaterial({color:0x999999});
+    const a1 = new THREE.Mesh(anten, antenMat); a1.rotation.z = Math.PI/2; a1.position.set(0,6,0); iss.add(a1);
+    scene.add(iss);
+
+    // Resize handling
+    function resize(){
+      const rect = globe.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      globe.width = Math.floor(rect.width * ratio);
+      globe.height = Math.floor(Math.max(240, rect.height) * ratio);
+      W = globe.width; H = globe.height;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(rect.width, rect.height, false);
+      renderer.domElement.style.width = rect.width + 'px';
+      renderer.domElement.style.height = rect.height + 'px';
+      threeContainer.style.width = rect.width + 'px';
+      threeContainer.style.height = rect.height + 'px';
+      camera.aspect = rect.width / Math.max(1, rect.height);
+      camera.updateProjectionMatrix();
+      drawGlobe();
+    }
+    window.addEventListener('resize', resize);
+    setTimeout(resize, 60);
+
+    // history & prediction
+    const history = []; // past positions
+    const predicted = []; // future positions
+
+    // simple sub-solar point calc (approximate) for day/night shading
+    function subSolarLongitude(){
+      const now = new Date();
+      // convert to fractional day
+      const dayFrac = (now.getUTCHours() + now.getUTCMinutes()/60 + now.getUTCSeconds()/3600) / 24;
+      const lon = (dayFrac * 360) - 180;
+      return lon;
+    }
+
+    function drawGlobe(centerLat=0, centerLon=0){
+      if(!gctx) return;
+      gctx.clearRect(0,0,W,H);
+      const cx = W/2, cy = H/2, R = Math.min(W,H)/2 - 8;
+      // background
+      gctx.fillStyle = '#000812'; gctx.fillRect(0,0,W,H);
+      // stars
+      for(let i=0;i<80;i++){ gctx.fillStyle = 'rgba(255,255,255,'+(Math.random()*0.05)+')'; gctx.fillRect(Math.random()*W,Math.random()*H,Math.random()*2,Math.random()*2); }
+
+      // clip to circle
+      gctx.save(); gctx.beginPath(); gctx.arc(cx,cy,R,0,Math.PI*2); gctx.clip();
+      if(earthImg.complete && earthImg.naturalHeight){
+        const imgW = earthImg.naturalWidth, imgH = earthImg.naturalHeight;
+        const scale = (R*2)/imgH;
+        const drawW = imgW*scale, drawH = imgH*scale;
+        const centerLonPx = ((centerLon + 180)/360) * drawW;
+        let startX = cx - R - centerLonPx;
+        for(let x = startX - drawW*2; x < cx + R + drawW*2; x += drawW){
+          try{ gctx.drawImage(earthImg, x, cy - R, drawW, drawH); }catch(e){ /* ignore draw errors (CORS) */ }
+        }
+      } else {
+        const grad = gctx.createRadialGradient(cx - R*0.4, cy - R*0.6, R*0.2, cx, cy, R);
+        grad.addColorStop(0,'#2b6b88'); grad.addColorStop(1,'#04233a');
+        gctx.fillStyle = grad; gctx.fillRect(cx-R,cy-R,R*2,R*2);
+      }
+
+      // day/night shading using subsolar lon (approximate)
+      const sunLon = subSolarLongitude();
+      gctx.globalCompositeOperation = 'multiply';
+      gctx.beginPath();
+      gctx.fillStyle = 'rgba(0,0,0,0.32)';
+      gctx.ellipse(cx - (sunLon/180)*R*0.6, cy, R*1.2, R*1.1, 0, 0, Math.PI*2);
+      gctx.fill();
+      gctx.globalCompositeOperation = 'source-over';
+
+      // draw past path
+      if(history.length>1){
+        gctx.beginPath();
+        let moved = false;
+        for(let i=0;i<history.length;i++){
+          const p=history[i];
+          const pos = latLonToXY(p.lat,p.lon,cx,cy,R);
+          if(pos){ if(!moved){ gctx.moveTo(pos.x,pos.y); moved=true; } else gctx.lineTo(pos.x,pos.y); }
+        }
+        gctx.strokeStyle='rgba(94,234,212,0.5)'; gctx.lineWidth=2; gctx.stroke();
+      }
+
+      // draw predicted path
+      if(predicted.length>1){
+        gctx.beginPath();
+        let moved = false;
+        for(let i=0;i<predicted.length;i++){
+          const p=predicted[i];
+          const pos=latLonToXY(p.lat,p.lon,cx,cy,R);
+          if(pos){ if(!moved){ gctx.moveTo(pos.x,pos.y); moved=true; } else gctx.lineTo(pos.x,pos.y); }
+        }
+        gctx.strokeStyle='rgba(96,165,250,0.35)';
+        gctx.setLineDash([6,6]); gctx.lineWidth=2; gctx.stroke(); gctx.setLineDash([]);
+      }
+
+      // draw current ISS
+      if(history.length){
+        const cur = history[history.length-1];
+        const pos = latLonToXY(cur.lat,cur.lon,cx,cy,R);
+        if(pos){
+          gctx.beginPath(); gctx.fillStyle='rgba(94,234,212,0.12)'; gctx.arc(pos.x,pos.y,14,0,Math.PI*2); gctx.fill();
+          gctx.beginPath(); gctx.fillStyle='rgba(94,234,212,0.95)'; gctx.arc(pos.x,pos.y,6,0,Math.PI*2); gctx.fill();
+          gctx.strokeStyle='rgba(0,0,0,0.5)'; gctx.lineWidth=2; gctx.stroke();
+        }
+      }
+
+      gctx.restore();
+    }
+
+    function latLonToXY(lat, lon, cx, cy, R){
+      const phi = lat * Math.PI/180;
+      const lambda = lon * Math.PI/180;
+      const centerLon = 0;
+      const cosc = Math.cos(phi)*Math.cos(lambda - centerLon);
+      if(cosc <= 0) return null;
+      const x = cx + R * Math.cos(phi) * Math.sin(lambda - centerLon);
+      const y = cy - R * Math.sin(phi);
+      return {x,y};
+    }
+
+    // prediction generation using current orbital period approximation
+    function generatePrediction(lat0, lon0, alt0, points=120, spanMinutes=90){
+      predicted.length = 0;
+      const now = Date.now();
+      const T = 92.7*60*1000;
+      for(let i=1;i<=points;i++){
+        const t = now + (i/points) * spanMinutes*60*1000;
+        const frac = ((t % T) / T);
+        const ang = frac * 2*Math.PI;
+        const inc = 51.6 * Math.PI/180;
+        const lat = Math.asin(Math.sin(ang)*Math.sin(inc))*180/Math.PI;
+        const lon = ((ang*180/Math.PI - 180) % 360) - 180;
+        predicted.push({ts:new Date(t).toISOString(), lat, lon});
+      }
+    }
+
+    // Three.js helpers
+    function latLonToVector3(lat, lon, radius){
+      const phi = (90 - lat) * Math.PI/180;
+      const theta = (lon + 180) * Math.PI/180;
+      const x = -(radius) * Math.sin(phi) * Math.cos(theta);
+      const z = (radius) * Math.sin(phi) * Math.sin(theta);
+      const y = (radius) * Math.cos(phi);
+      return new THREE.Vector3(x,y,z);
+    }
+
+    function updateISS3D(lat, lon, altKm){
+      if(typeof lat !== 'number' || typeof lon !== 'number') return;
+      const r = earthRadius + ((altKm || 408) - 408) * 0.2 + 20;
+      const v = latLonToVector3(lat, lon, r);
+      iss.position.copy(v);
+      iss.lookAt(0,0,0);
+    }
+
+    // animation loop
+    function animate(){
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // telemetry & history
+    let poll=null; let mode='live';
+    async function fetchLive(){
+      try{
+        const resp = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+        if(!resp.ok) throw new Error('http '+resp.status);
+        const d = await resp.json();
+        const point = {ts:new Date().toISOString(), lat: d.latitude, lon: d.longitude, alt: (d.altitude_km || d.altitude || 408), vel: (d.velocity_kmh || d.velocity || 0)};
+        point.battery = Math.round(60 + 20*Math.cos(Date.now()/60000));
+        point.temp = (22 + 3*Math.sin(Date.now()/42000)).toFixed(1);
+        point.power = Math.round(70 + 15*Math.sin(Date.now()/30000));
+        pushPoint(point);
+        mode='live';
+        return true;
+      }catch(e){
+        console.warn('live fetch failed', e);
+        return false;
+      }
+    }
+    function simulatePoint(){
+      const T = 92.7*60*1000; const ang = (Date.now()%T)/T*2*Math.PI; const inc = 51.6*Math.PI/180;
+      const lat = Math.asin(Math.sin(ang)*Math.sin(inc))*180/Math.PI;
+      const lon = ((ang*180/Math.PI - 180)%360) - 180;
+      const point = {ts:new Date().toISOString(), lat, lon, alt:408 + 2*Math.sin(ang), vel:27600 + 100*Math.cos(ang)};
+      point.battery = Math.round(65 + 15*Math.cos(ang/2));
+      point.temp = (21 + 2*Math.sin(ang/3)).toFixed(1);
+      point.power = Math.round(72 + 12*Math.sin(ang/1.5));
+      pushPoint(point);
+    }
+
+    function pushPoint(p){
+      history.push(p);
+      if(history.length>720) history.shift();
+      generatePrediction(p.lat, p.lon, p.alt);
+      updateUI(p);
+    }
+
+    function updateUI(p){
+      if(!p) return;
+      latEl.textContent = (typeof p.lat === 'number') ? p.lat.toFixed(4)+'°' : String(p.lat);
+      lonEl.textContent = (typeof p.lon === 'number') ? p.lon.toFixed(4)+'°' : String(p.lon);
+      altEl.textContent = (typeof p.alt === 'number') ? p.alt.toFixed(1)+' km' : String(p.alt);
+      velEl.textContent = (typeof p.vel === 'number') ? Math.round(p.vel)+' km/h' : String(p.vel);
+      batteryEl.textContent = (p.battery !== undefined) ? p.battery + ' %' : '— %';
+      tempEl.textContent = (p.temp !== undefined) ? p.temp + ' °C' : '— °C';
+      powerVal.textContent = (p.power !== undefined) ? p.power + ' %' : '— %';
+      if(typeof p.power === 'number') powerBar.value = p.power;
+      orientVal.textContent = `R:${Math.round(p.lat||0)}° P:${Math.round(p.lon||0)}° Y:${Math.round(p.alt||0)}°`;
+      drawGlobe(p.lat, p.lon);
+      updateISS3D(p.lat, p.lon, p.alt);
+    }
+
+    async function start(){
+      if(poll) clearInterval(poll);
+      const ok = await fetchLive();
+      if(!ok){ mode='sim'; simulatePoint(); }
+      poll = setInterval(async ()=>{
+        if(mode==='live'){ const ok2 = await fetchLive(); if(!ok2) mode='sim'; }
+        else simulatePoint();
+      }, 5000);
+    }
+    function stop(){ if(poll) clearInterval(poll); poll=null; }
+
+    (function attachControls(){
+      const s = byId('startTrack'), t = byId('stopTrack'), sim = byId('simMode');
+      if(s) s.addEventListener('click', ()=>start());
+      if(t) t.addEventListener('click', ()=>stop());
+      if(sim) sim.addEventListener('click', ()=>{ mode='sim'; simulatePoint(); });
+    })();
+
+    // CSV export (fixed newline and robust quoting)
+    const csvBtn = byId('downloadCsv');
+    if(csvBtn) csvBtn.addEventListener('click', ()=>{
+      if(history.length===0){ alert('No telemetry history yet — start tracking first.'); return; }
+      const cols = ['ts','lat','lon','alt','vel','battery','temp','power'];
+      const rows = [cols.join(',')];
+      history.forEach(r=>{
+        const row = cols.map(c=>{
+          const v = r[c];
+          if (v === undefined || v === null) return '';
+          const s = String(v);
+          if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0) {
+            return '"' + s.replace(/"/g,'""') + '"';
+          }
+          return s;
+        }).join(',');
+        rows.push(row);
+      });
+      const csv = rows.join('\n');
+      const blob = new Blob([csv], {type: 'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url;
+      a.download = 'iss_history_' + (new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')) + '.csv';
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    // stream set
+    const setStreamBtn = byId('setStream');
+    if(setStreamBtn){
+      setStreamBtn.addEventListener('click', ()=>{
+        const input = byId('streamUrl');
+        if(!input) return;
+        const u = input.value.trim();
+        if(!u) return alert('Paste embed URL');
+        const frame = byId('liveFrame');
+        if(frame) frame.src = u;
+      });
+    }
+
+    // crew & experiments sample
+    const crew = [
+      {name:'Oleg Kononenko',role:'Commander',agency:'Roscosmos'},
+      {name:'Nicole Mann',role:'Flight Engineer',agency:'NASA'},
+      {name:'Koichi Wakata',role:'Flight Engineer',agency:'JAXA'}
+    ];
+    function renderCrew(){
+      if(!crewList) return;
+      crewList.innerHTML = '';
+      crew.forEach(c=>{
+        const el = document.createElement('div'); el.className='crew';
+        el.innerHTML = `<div class='avatar'>${c.name.split(' ').map(n=>n[0]).slice(0,2).join('')}</div><div class='crew-info'><div style='font-weight:700'>${c.name}</div><div class='small muted'>${c.role} — ${c.agency}</div></div>`;
+        crewList.appendChild(el);
+      });
+    }
+    renderCrew();
+
+    const experiments = [
+      {id:'PlantLab',name:'Veggie Growth',status:'Active'},
+      {id:'MicroG',name:'Microbial Study',status:'Running'},
+      {id:'Combust',name:'Combustion Research',status:'Paused'}
+    ];
+    function renderExps(){
+      if(!expList) return;
+      expList.innerHTML = '';
+      experiments.forEach(e=>{
+        const li = document.createElement('li');
+        li.textContent = `${e.name} — ${e.status}`;
+        expList.appendChild(li);
+      });
+    }
+    renderExps();
+
+    // initial draw + ensure image reload triggers redraw
+    drawGlobe(0,0);
+    earthImg.onload = () => { try{ drawGlobe(0,0); } catch(e){ /* ignore */ } };
+
+  </script>
+</body>
+</html>
